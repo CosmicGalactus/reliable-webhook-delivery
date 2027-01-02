@@ -12,11 +12,33 @@ button{background:var(--accent);color:white;cursor:pointer;padding-inline:19px;b
 :focus-visible{outline:3px solid #c57918;outline-offset:3px}article{border-top:1px solid #dbe1df;margin-top:26px;padding-top:18px}
 .row{margin:15px 0;font-variant-numeric:tabular-nums}meter,progress{width:100%;height:15px;accent-color:var(--accent)}strong{color:var(--accent)}b{font-size:clamp(24px,4vw,42px);letter-spacing:-.035em}
 small{display:block;color:#51605e;margin:16px 0 30px}textarea{width:100%;font:15px/1.6 monospace}
+
+body{--accent:#49308e;width:min(93%,1120px);background:color-mix(in srgb,var(--accent) 4%,white)}
+nav{gap:10px;letter-spacing:.03em}
+main{display:grid;grid-template-columns:38% minmax(0,1fr);align-items:start;gap:4%;padding:42px 0}
+h1{font-size:clamp(38px,4.4vw,66px);margin:8px 0 20px}
+section{margin:0;min-width:0;padding:clamp(18px,3vw,34px);box-shadow:0 8px 24px #10203008}
+section small{margin-bottom:0}
+aside{color:white;background-color:var(--accent);background-image:radial-gradient(#ffffff23 1px,transparent 1px);background-size:14px 14px;padding:22px;border-radius:12px;margin-top:26px}
+aside h2{font:600 13px monospace;text-transform:uppercase;letter-spacing:.09em;margin:0 0 14px}
+.legend,.ticks{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.legend span,.ticks span{padding:5px 9px;font:13px/1.5 monospace;border:1px solid #ffffff80;border-radius:5px}
+.ticks{margin:14px 0}.ticks i{height:28px;flex:1;background:#fff}
+.nodes{white-space:pre;font:clamp(11px,1.12vw,16px)/2 monospace;overflow:auto}
+.row{margin:10px 0 0;gap:4px}
+progress{display:block;height:19px}
+article:empty{display:none}
+li{padding:12px 4px;border-bottom:1px solid #ccd4d2}
+.ring{margin:12px auto;width:134px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:bold 30px monospace;background:radial-gradient(closest-side,var(--accent) 72%,transparent 74%),conic-gradient(#ffbf65 var(--pct),#fff 0)}
+#clear,#reset,[type=reset],#new{background:#e8ebee;color:#192731}
+@media(max-width:850px){main{display:block;padding:20px 0}aside{padding:16px;margin:16px 0}.legend{margin-top:12px}nav{font-size:11px}header>*{flex:1 1 145px}.nodes{font-size:clamp(10px,3vw,16px)}}
 </style>
 <nav>Delivery simulator<a href="https://github.com/CosmicGalactus/reliable-webhook-delivery">Repository ↗</a></nav>
-<main><h1>Retry a delivery</h1><p>Explore what happens when a worker stops after the receiver saves an event but before the worker marks it delivered.</p>
+<main><div><h1>Retry a delivery</h1><p>Explore what happens when a worker stops after the receiver saves an event but before the worker marks it delivered.</p>
+<aside><h2>Attempt history</h2><div id="panel"></div><div class="legend"><span>Enqueue</span><span>Receive</span><span>Confirm</span></div></aside></div>
 <section><header><label>First attempt<select id="mode"><option>Crash after commit</option><option>HTTP 503</option><option>Success</option><option>Always fail</option></select></label><button id="run">Run delivery</button></header><article aria-live="polite"></article><small>In-memory prototype with a three-attempt limit. No server, persistence or HTTP requests.</small></section></main>
 <script>
+const panel = document.querySelector('#panel')
 const result = document.querySelector('article')
 const field = id => document.getElementById(id)
 
@@ -32,6 +54,7 @@ function run(){
    log.push(duplicate ? '200 · duplicate acknowledged' : '200 · receipt saved')
    break
  }
+ panel.innerHTML='<div class="ticks">'+log.map((x,i)=>'<span>'+(i+1)+' · '+(x.startsWith('200')?'OK':x.startsWith('503')?'503':'Crash')+'</span>').join('')+'</div>'+ (effects.size?'One receipt stored':'No receipt stored')
  result.innerHTML = '<b>'+(effects.size?'Delivered':'Retries exhausted')+'</b><ol>'+log.map(x=>'<li>'+x+'</li>').join('')+'</ol><strong>'+log.length+' attempts · '+effects.size+' unique effects</strong>'
 }
 field('run').onclick = run
