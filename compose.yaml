@@ -1,0 +1,41 @@
+x-service: &service
+  build: .
+  environment:
+    DATABASE_URL: postgresql://demo:local@db:5432/demo
+    WEBHOOK_RECEIVER_URL: http://receiver:8001/webhook
+  depends_on:
+    setup:
+      condition: service_completed_successfully
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: demo
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  setup:
+    <<: *service
+    depends_on:
+      db:
+        condition: service_healthy
+    command: python service.py setup
+  api:
+    <<: *service
+    command: uvicorn service:app --host 0.0.0.0 --port 8000
+    ports: ["127.0.0.1:8000:8000"]
+  receiver:
+    <<: *service
+    command: uvicorn service:receiver --host 0.0.0.0 --port 8001
+  worker:
+    <<: *service
+    command: python service.py worker
+    restart: on-failure
+volumes:
+  data:

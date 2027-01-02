@@ -1,33 +1,23 @@
-# Reliable Webhook Delivery Service
+# Reliable webhook delivery
 
-[**Open the interactive delivery simulator**](index.html) · Download the HTML file and open it in a browser. Explore what happens when a worker stops after the receiver saves an event but before the worker marks it delivered.
+Submit an event, follow attempts and replay failures through a local FastAPI dashboard backed by PostgreSQL. The receiver uses the event ID to apply one effect across duplicate HTTP requests.
 
-A PostgreSQL-backed webhook service with bounded retries, worker crash recovery, and a reproducible delivery drill.
+## Run locally
 
-**Status — Planned.** This repository contains the product requirements and implementation backlog. Demo commands and results will be added once they are verified.
+Run `docker compose up --build` and visit [the queue](http://127.0.0.1:8000/) or [the API docs](http://127.0.0.1:8000/docs). Send the sample twice to inspect key reuse. Change the payload without changing the key to see a conflict. Stop with `docker compose down`. The volume retains data.
 
-## Architecture
+For a native setup, use Python 3.11+, install `pip install -r requirements.txt`, and export DATABASE_URL for a dedicated PostgreSQL database in each shell. Run `python service.py setup` once, then run these processes in separate shells.
 
-FastAPI commits an event and its pending delivery in one PostgreSQL transaction. A worker claims a lease and sends HTTP outside the transaction. The demo receiver deduplicates by event ID. A lease expiry can result in another HTTP delivery.
+```sh
+uvicorn service:receiver --port 8001
+uvicorn service:app --port 8000
+python service.py worker
+```
 
-**Planned stack** — Python, FastAPI, PostgreSQL, SQLAlchemy, Alembic, HTTPX, Docker Compose, pytest, and GitHub Actions.
+The operator API is unauthenticated. Keep it local. The destination is fixed in server configuration. Open [simulator.html](simulator.html) separately for an offline illustration.
 
-## What the first release will demonstrate
+## Verify recovery
 
-The flagship demo will stop a worker after receiver commit and before delivery completion. A retry should reach the receiver while the receiver still has one receipt. The benchmark will reconcile accepted events, HTTP attempts, delivery outcomes, and unique effects.
+Use **a separate empty database** with no running workers. Tests truncate the lab tables in that database. Set DATABASE_URL to that test database, then run `DISPOSABLE_TEST_DB=yes python -m pytest -qs`. The crash drill starts a receiver on loopback port 18732, exits the first worker with code 42 after acknowledgement, then starts a replacement. In a local PostgreSQL 19 run, one event produced two HTTP requests and one receipt.
 
-The planned quick start will use Docker Compose. The first smoke test will submit the same event twice and verify one event ID and one receipt.
-
-## Scope
-
-The first version uses one configured local receiver. Authentication, arbitrary destination URLs, and cloud hosting are outside the MVP.
-
-## Roadmap
-
-1. **Durable delivery foundation**
-2. **Retries and crash recovery**
-3. **Benchmark and first release**
-
-- [Product requirements](docs/PRD.md)
-- [Implementation issues](https://github.com/CosmicGalactus/reliable-webhook-delivery/issues)
-- [Milestones](https://github.com/CosmicGalactus/reliable-webhook-delivery/milestones)
+The API commits both rows atomically. Workers claim due work with SKIP LOCKED and finalize only with a current, unexpired token. Timeouts, transport failures, 429 and 5xx retry with capped jitter up to five attempts by default. Other failures terminate the cycle. Replay preserves history. A receiver must independently deduplicate effects. See [requirements and tradeoffs](docs/PRD.md).

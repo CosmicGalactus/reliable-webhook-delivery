@@ -13,28 +13,67 @@ button{background:var(--accent);color:white;cursor:pointer;padding-inline:19px;b
 .row{margin:15px 0;font-variant-numeric:tabular-nums}meter,progress{width:100%;height:15px;accent-color:var(--accent)}strong{color:var(--accent)}b{font-size:clamp(24px,4vw,42px);letter-spacing:-.035em}
 small{display:block;color:#51605e;margin:16px 0 30px}textarea{width:100%;font:15px/1.6 monospace}
 </style>
-<nav>Delivery simulator<a href="https://github.com/CosmicGalactus/reliable-webhook-delivery">Repository ↗</a></nav>
-<main><h1>Retry a delivery</h1><p>Explore what happens when a worker stops after the receiver saves an event but before the worker marks it delivered.</p>
-<section><header><label>First attempt<select id="mode"><option>Crash after commit</option><option>HTTP 503</option><option>Success</option><option>Always fail</option></select></label><button id="run">Run delivery</button></header><article aria-live="polite"></article><small>In-memory prototype with a three-attempt limit. No server, persistence or HTTP requests.</small></section></main>
+<nav>Delivery lab<a href="/docs">API reference ↗</a></nav>
+<main><h1>Delivery queue</h1>
+<p>Send an event to the local receiver. Reuse the same key and payload to retrieve the original delivery.</p>
+<section><form><header>
+<label>Event type<input id="kind" maxlength="100" required value="order.created"></label>
+<label>Idempotency key<input id="key" maxlength="128" required></label>
+<button type="button" id="new">New key</button></header>
+<label style="margin:20px 0">Payload · JSON object<textarea id="body" rows="3">{"order":42}</textarea></label>
+<button>Send event</button></form>
+<article aria-live="polite" style="overflow-wrap:anywhere">No event selected.</article>
+<button id="replay" hidden>Replay failed event</button>
+<small id="stats"></small></section></main>
 <script>
-const result = document.querySelector('article')
-const field = id => document.getElementById(id)
-
-function run(){
- const mode = field('mode').selectedIndex
- const effects = new Set()
- const log = []
- for(let i=1;i<=3;i++){
-   if(mode === 3 || (mode===1 && i===1)){log.push('503 · receiver unavailable'); continue}
-   const duplicate = effects.has('event-01')
-   effects.add('event-01')
-   if(mode===0 && i===1){log.push('Receipt saved · worker crashed · lease expired');continue}
-   log.push(duplicate ? '200 · duplicate acknowledged' : '200 · receipt saved')
-   break
+const el=id=>document.getElementById(id)
+const output=document.querySelector('article')
+let current, timer, sequence=0
+el('new').onclick=()=>el('key').value=crypto.randomUUID()
+el('new').click()
+async function request(path,options){
+ const response=await fetch(path,options)
+ if(!response.ok){
+   const data=await response.json().catch(()=>({}))
+   throw Error(typeof data.detail==='string'?data.detail:'Request failed ('+response.status+'). Check the event and server.')
  }
- result.innerHTML = '<b>'+(effects.size?'Delivered':'Retries exhausted')+'</b><ol>'+log.map(x=>'<li>'+x+'</li>').join('')+'</ol><strong>'+log.length+' attempts · '+effects.size+' unique effects</strong>'
+ return response.json()
 }
-field('run').onclick = run
-run()
-
+async function follow(path,version){
+ try{
+  const [event,m]=await Promise.all([request(path),request('/metrics')])
+  if(version!==sequence)return
+  current=path
+  output.replaceChildren()
+  const heading=document.createElement('b')
+  heading.textContent=event.state
+  output.append(heading)
+  const id=document.createElement('p')
+  id.textContent=event.event_id
+  output.append(id)
+  for(const attempt of event.history){
+   const row=document.createElement('div')
+   row.className='row'
+   row.textContent='Cycle '+attempt.cycle+' · Attempt '+attempt.number+' · '+(attempt.outcome||'In progress')
+   output.append(row)
+  }
+  el('replay').hidden=event.state!=='failed'
+  el('stats').textContent='Queue totals · '+m.accepted+' accepted · '+m.delivered+' delivered · '+m.failed+' failed · '+m.effects+' receipts'
+  if(['pending','leased'].includes(event.state))timer=setTimeout(()=>follow(path,version),900)
+ }catch(e){if(version===sequence)output.textContent=e.message}
+}
+async function send(replay){
+ clearTimeout(timer)
+ const version=++sequence
+ el('replay').hidden=true
+ output.textContent='Sending…'
+ try{
+  const res=replay?await request(current+'/replay',{method:'POST'}):
+   await request('/events',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':el('key').value.trim()},
+   body:JSON.stringify({type:el('kind').value,payload:JSON.parse(el('body').value)})})
+  if(version===sequence)follow(res.status_url||current,version)
+ }catch(e){if(version===sequence)output.textContent=e.message}
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();send(false)}
+el('replay').onclick=()=>send(true)
 </script></html>
