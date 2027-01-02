@@ -1,5 +1,7 @@
 # Reliable Webhook Delivery Service
 
+[**Open the interactive delivery simulator**](index.html) · Download the HTML file and open it in a browser. Explore what happens when a worker stops after the receiver saves an event but before the worker marks it delivered.
+
 A PostgreSQL-backed webhook service with bounded retries, worker crash recovery, and a reproducible delivery drill.
 
 **Status — Planned.** This repository contains the product requirements and implementation backlog. Demo commands and results will be added once they are verified.

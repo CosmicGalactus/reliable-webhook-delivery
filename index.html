@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retry a delivery</title>
+<style>
+*{box-sizing:border-box}body{--accent:#6341a0;background:#f4f5f2;color:#172225;margin:auto;width:min(92%,900px);font:17px/1.55 system-ui}
+nav,.row,header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+nav{border-bottom:1px solid #bdc7c4;padding:24px 0;font:600 13px monospace;letter-spacing:.06em;text-transform:uppercase}
+a{color:var(--accent)}h1{font-size:clamp(38px,7vw,72px);line-height:1.04;letter-spacing:-.055em;margin:9vh 0 16px}
+p{max-width:64ch;color:#465652}section{margin:36px 0;background:white;padding:clamp(18px,4vw,42px);border:1px solid #ccd4d2;border-radius:14px}
+label{display:grid;gap:6px;font-size:15px;font-weight:600;max-width:100%}button,input,select,textarea{max-width:100%;font:inherit;padding:11px;border-radius:7px;border:1px solid #96a5a1;background:white;color:inherit;accent-color:var(--accent)}
+button{background:var(--accent);color:white;cursor:pointer;padding-inline:19px;border:none}button:hover{filter:brightness(1.15)}
+:focus-visible{outline:3px solid #c57918;outline-offset:3px}article{border-top:1px solid #dbe1df;margin-top:26px;padding-top:18px}
+.row{margin:15px 0;font-variant-numeric:tabular-nums}meter,progress{width:100%;height:15px;accent-color:var(--accent)}strong{color:var(--accent)}b{font-size:clamp(24px,4vw,42px);letter-spacing:-.035em}
+small{display:block;color:#51605e;margin:16px 0 30px}textarea{width:100%;font:15px/1.6 monospace}
+</style>
+<nav>Delivery simulator<a href="https://github.com/CosmicGalactus/reliable-webhook-delivery">Repository ↗</a></nav>
+<main><h1>Retry a delivery</h1><p>Explore what happens when a worker stops after the receiver saves an event but before the worker marks it delivered.</p>
+<section><header><label>First attempt<select id="mode"><option>Crash after commit</option><option>HTTP 503</option><option>Success</option><option>Always fail</option></select></label><button id="run">Run delivery</button></header><article aria-live="polite"></article><small>In-memory prototype with a three-attempt limit. No server, persistence or HTTP requests.</small></section></main>
+<script>
+const result = document.querySelector('article')
+const field = id => document.getElementById(id)
+
+function run(){
+ const mode = field('mode').selectedIndex
+ const effects = new Set()
+ const log = []
+ for(let i=1;i<=3;i++){
+   if(mode === 3 || (mode===1 && i===1)){log.push('503 · receiver unavailable'); continue}
+   const duplicate = effects.has('event-01')
+   effects.add('event-01')
+   if(mode===0 && i===1){log.push('Receipt saved · worker crashed · lease expired');continue}
+   log.push(duplicate ? '200 · duplicate acknowledged' : '200 · receipt saved')
+   break
+ }
+ result.innerHTML = '<b>'+(effects.size?'Delivered':'Retries exhausted')+'</b><ol>'+log.map(x=>'<li>'+x+'</li>').join('')+'</ol><strong>'+log.length+' attempts · '+effects.size+' unique effects</strong>'
+}
+field('run').onclick = run
+run()
+
+</script></html>
